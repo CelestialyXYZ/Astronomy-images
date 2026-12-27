@@ -1,0 +1,54 @@
+name: Sync New Images to Cloudflare R2
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - master
+      - main
+    paths:
+      - "uploads-queue/**"
+      - "!uploads-queue/.gitkeep"
+
+permissions:
+  contents: read
+
+jobs:
+  encode-and-sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sparse checkout pipeline and uploads queue only
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts
+            uploads-queue
+            package.json
+            package-lock.json
+          sparse-checkout-cone-mode: true
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund
+          else
+            npm install --no-audit --no-fund
+          fi
+
+      - name: Encode queued images to WebP
+        run: node scripts/build_images.mjs --queue-dir uploads-queue --output-dir dist-r2
+
+      - name: Sync new WebP assets and merge manifest to R2
+        if: ${{ hashFiles('dist-r2/images-manifest.json') != '' }}
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: node scripts/sync_r2.mjs --dir dist-r2 --merge-remote-manifest

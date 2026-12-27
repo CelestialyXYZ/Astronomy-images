@@ -1,4 +1,8 @@
-node_modules
+node_modules/
 pnpm-lock.yaml
-assets
+assets/
 images/dso
+dist-r2/
+.env
+.DS_Store
+Thumbs.db
